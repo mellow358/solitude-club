@@ -1804,11 +1804,10 @@ do -- Library
                 end
                 --
                 if Options.ChangeToggle then
-                    -- viuslaly toggle the UI element and update its state
-                    Options.Toggle:Set(Keybind.State)
-                else
-                    Options.Toggle:GetCallback(Keybind.State)
-                end
+    Options.Toggle:Set(Keybind.State)
+else
+    Options.Callback(Keybind.State)
+end
             end
             --
             task.delay(1, function()
