@@ -432,7 +432,13 @@ do -- Library
     --
     function Library:Fade(State, Table, MainUI, Speed, BlockInput)
         local IsMainUI = Table == Library.Objects
-    
+        local FadeSpeed = math.max(tonumber(Speed) or 0.075, Library.UI.TweenSpeed or 0.15)
+        --
+        Library.FadeTweens = Library.FadeTweens or {}
+        Library.FadeStates = Library.FadeStates or {}
+        Library.FadeStates[MainUI] = (Library.FadeStates[MainUI] or 0) + 1
+        local FadeState = Library.FadeStates[MainUI]
+
         --// Only block input for the main window / popups.
         --// Control containers (Toggle / Keybind / Dropdown / MultiBox / List rows)
         --// must pass BlockInput = false, otherwise the container eats clicks
@@ -440,78 +446,86 @@ do -- Library
         if BlockInput ~= false then
             MainUI.Active = State
         end
-    
+
         if State then
             MainUI.Visible = true
         end
-    
+
         if IsMainUI then
             Library.UI.Faded = not State
         end
-    
-        --  handle toggle transparency when fading out since im not using fade out for now as it causes fps issues
-        if not State and IsMainUI then
-            -- find all toggle elements and force them transparent immediately instead of waiting since some things may not leave instantly
-            for _, obj in pairs(MainUI:GetDescendants()) do
-                if obj.ClassName == "Frame" then
-                    if obj.Name == "ToggleMain" then
-                        obj.BackgroundTransparency = 1
-                    end
-                end
+
+        local function TweenFade(Object, Goals)
+            if next(Goals) == nil then return end
+            --
+            local PreviousTween = Library.FadeTweens[Object]
+            if PreviousTween then
+                PreviousTween:Cancel()
             end
+            --
+            local Tween = TweenService:Create(Object, TweenInfo.new(FadeSpeed, Enum.EasingStyle.Quad, State and Enum.EasingDirection.Out or Enum.EasingDirection.In), Goals)
+            Library.FadeTweens[Object] = Tween
+            --
+            Tween.Completed:Connect(function()
+                if Library.FadeTweens[Object] == Tween then
+                    Library.FadeTweens[Object] = nil
+                end
+            end)
+            --
+            Tween:Play()
         end
-    
+
         for _, Object in Table do
             if not Object[3] then
-                if Object[1].ClassName == "Frame" and (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
-                    -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
-                    Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
-                elseif Object[1].ClassName == "ImageLabel" or Object[1].ClassName == "ImageButton" then
-                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
-                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                local Instance = Object[1]
+                local Properties = Object[2]
+                local Goals = {}
+                --
+                if Instance.ClassName == "Frame" then
+                    if (Properties["BackgroundTransparency"] or 0) ~= 1 then
+                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                    end
+                elseif Instance.ClassName == "ImageLabel" or Instance.ClassName == "ImageButton" then
+                    if (Properties["BackgroundTransparency"] or 0) ~= 1 then
+                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
-                    if (Object[2]["ImageTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {ImageTransparency = State and (Object[2]["ImageTransparency"] or 0) or 1})
-                        Object[1].ImageTransparency = State and (Object[2]["ImageTransparency"] or 0) or 1
+                    if (Properties["ImageTransparency"] or 0) ~= 1 then
+                        Goals.ImageTransparency = State and (Properties["ImageTransparency"] or 0) or 1
                     end
-                elseif Object[1].ClassName == "TextLabel" or Object[1].ClassName == "TextButton" or Object[1].ClassName == "TextBox" then
-                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
-                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                elseif Instance.ClassName == "TextLabel" or Instance.ClassName == "TextButton" or Instance.ClassName == "TextBox" then
+                    if (Properties["BackgroundTransparency"] or 0) ~= 1 then
+                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
-                    if (Object[2]["TextTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {TextTransparency = State and (Object[2]["TextTransparency"] or 0) or 1})
-                        Object[1].TextTransparency = State and (Object[2]["TextTransparency"] or 0) or 1
+                    if (Properties["TextTransparency"] or 0) ~= 1 then
+                        Goals.TextTransparency = State and (Properties["TextTransparency"] or 0) or 1
                     end
-                elseif Object[1].ClassName == "ScrollingFrame" then
-                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
-                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                elseif Instance.ClassName == "ScrollingFrame" then
+                    if (Properties["BackgroundTransparency"] or 0) ~= 1 then
+                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
-                    if (Object[2]["ScrollBarImageTransparency"] or 0) ~= 1 then
-                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {ScrollBarImageTransparency = State and (Object[2]["ScrollBarImageTransparency"] or 0) or 1})
-                        Object[1].ScrollBarImageTransparency = State and (Object[2]["ScrollBarImageTransparency"] or 0) or 1
+                    if (Properties["ScrollBarImageTransparency"] or 0) ~= 1 then
+                        Goals.ScrollBarImageTransparency = State and (Properties["ScrollBarImageTransparency"] or 0) or 1
                     end
-                elseif Object[1].ClassName == "UIStroke" then
-                    -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {Transparency = State and (Object[2]["Transparency"] or 0) or 1})
-                    Object[1].Transparency = State and (Object[2]["Transparency"] or 0) or 1
+                elseif Instance.ClassName == "UIStroke" then
+                    Goals.Transparency = State and (Properties["Transparency"] or 0) or 1
                 end
+                --
+                TweenFade(Instance, Goals)
             end
         end
-    
+
         if not State then
-            task.delay(Speed, function()
-                if not MainUI.Parent then return end
+            task.delay(FadeSpeed, function()
+                if not MainUI.Parent or Library.FadeStates[MainUI] ~= FadeState then return end
                 MainUI.Visible = false
             end)
         end
     end
     --
-    function Library:CheckFrameFirst(FrameA, FrameB)
+        function Library:CheckFrameFirst(FrameA, FrameB)
         local Parent = FrameA.Parent
         local Frames = {}
         local IndexA, IndexB
@@ -3430,7 +3444,7 @@ end
         end
         --
         local function SetValue(Value, IgnoreLimit)
-            if (not Value) or Slider.Hiding then return end
+            if Value == nil or Slider.Hiding then return end
             --
             local NumericValue = tonumber(Value)
             if not NumericValue then return end
@@ -3477,7 +3491,7 @@ end
         end
         --
         function Slider:Set(Value)
-            if not Value then return end
+            if Value == nil then return end
             --
             SetValue(Value, Options.OverrideLimit) -- allow overriding limits for api calls too
         end
@@ -3527,7 +3541,7 @@ end
             end)
         
             Library:Connection(SliderValue.Focused, function()
-                SliderValue.Text = tostring(Slider.CurrentValue)
+                SliderValue.Text = ""
             end)
             --
             Library:Connection(SliderValue.FocusLost, function()
