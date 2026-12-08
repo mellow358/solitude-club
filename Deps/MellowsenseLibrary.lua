@@ -2410,6 +2410,10 @@ end
                 --
                 MultiBox.Hiding = not Bool
                 --
+                if not Bool and MultiBox.Open then
+                    MultiBox:Toggle(true)
+                end
+                --
                 if Bool then
                     Library.Objects[PreviewMultiBox_5] = {PreviewMultiBox_5, OldValues[2], true}
                 end
@@ -2926,6 +2930,10 @@ end
                 --
                 Dropdown.Hiding = not Bool
                 --
+                if not Bool and Dropdown.Open then
+                    Dropdown:Toggle(true)
+                end
+                --
                 if Bool then
                     Library.Objects[PreviewDropdown_5] = {PreviewDropdown_5, OldValues[2], true}
                 end
@@ -3334,7 +3342,7 @@ end
             Size = UDim2.new(0, 10, 0, 10),
             Position = UDim2.new(0, 100, 0, 0),
             BackgroundTransparency = 1,
-            RichText = true,
+            RichText = false,
             BorderSizePixel = 0,
             TextYAlignment = Enum.TextYAlignment.Top,
             TextSize = Library.UI.FontSize,
@@ -3424,19 +3432,20 @@ end
         local function SetValue(Value, IgnoreLimit)
             if (not Value) or Slider.Hiding then return end
             --
-            local OriginalValue = Value
+            local NumericValue = tonumber(Value)
+            if not NumericValue then return end
+            --
+            local Step = math.max(tonumber(Options.Decimal) or 1, 0.0000001)
             -- check if we should allow values beyond the max
             if Options.OverrideLimit and IgnoreLimit then
-                -- allow any value (still enforce min and decimal rounding)
-                Value = Value and math.max(Options.Decimal * math.round(tonumber(Value) / Options.Decimal), Options.Min) or 0
+                Value = math.max(Step * math.round(NumericValue / Step), Options.Min)
             else
-                -- default behavior: clamp between min and max
-                Value = Value and math.clamp(Options.Decimal * math.round(tonumber(Value) / Options.Decimal), Options.Min, Options.Max) or 0
+                Value = math.clamp(Step * math.round(NumericValue / Step), Options.Min, Options.Max)
             end
             
             local ValueText = Options.Disable[1] and ((Value <= Options.Disable[2] or Value >= Options.Disable[3]) and Options.Disable[1]) or tostring(GetValue(Value)) .. Options.Ending
             --
-            SliderValue.Text = "<b>" .. ValueText .. "</b>"
+            SliderValue.Text = tostring(ValueText)
             --
             if Value ~= Slider.CurrentValue then
                 Slider.CurrentValue = Value
@@ -3517,12 +3526,17 @@ end
                 end
             end)
         
+            Library:Connection(SliderValue.Focused, function()
+                SliderValue.Text = tostring(Slider.CurrentValue)
+            end)
+            --
             Library:Connection(SliderValue.FocusLost, function()
-                local NewValue = tonumber(SliderValue.Text)
+                local InputText = tostring(SliderValue.Text):gsub("%s+", "")
+                local NewValue = tonumber(InputText)
                 if NewValue then
                     SetValue(NewValue, Options.OverrideLimit)
                 else
-                    SetValue(Options.Min)
+                    SetValue(Slider.CurrentValue or Options.Min)
                 end
             end)
         
@@ -3579,15 +3593,6 @@ end
                 SlideBar({Position = UserInputService:GetMouseLocation()})
             end)
             --
-            Library:Connection(SliderValue.FocusLost, function()
-                local NewValue = tonumber(SliderValue.Text)
-                --
-                if NewValue then
-                    SetValue(NewValue, Options.OverrideLimit) -- pass true to allow exceeding max
-                else
-                    SetValue(Options.Min)
-                end
-            end)
             --
             Library:Connection(UserInputService.InputChanged, function(Input)
                 if Library.UI.Faded then return end
@@ -5917,18 +5922,24 @@ end
                             SectionMain.Size = UDim2.new(1, -8, 1, -2)
                             UpArrow.Visible = not Section:CheckArrows("Up")
                             DownArrow.Visible = not Section:CheckArrows("Down")
-                        elseif CanvasSizeFloored == AbsoluteSizeFloored then
+                        else
                             SectionMain.Size = UDim2.new(1, -2, 1, -2)
                             UpArrow.Visible = false
                             DownArrow.Visible = false
                         end
+                        --
+                        local CanScroll = CanvasSizeFloored > AbsoluteSizeFloored
+                        SectionFader2.Visible = CanScroll and not Section:CheckArrows("Up")
+                        SectionFader.Visible = CanScroll and not Section:CheckArrows("Down")
                     end
                     --
                     function Section:CheckArrows(Type)
+                        local CurrentY = SectionScrolling.CanvasPosition.Y
+                        local MaxY = math.max(0, SectionScrolling.AbsoluteCanvasSize.Y - SectionScrolling.AbsoluteWindowSize.Y)
                         if Type == "Up" then
-                            return SectionScrolling.CanvasPosition == Vector2.new(0, 0)
+                            return CurrentY <= 1
                         elseif Type == "Down" then
-                            return SectionScrolling.CanvasPosition == Vector2.new(0, SectionScrolling.AbsoluteCanvasSize.Y - SectionScrolling.AbsoluteSize.Y)
+                            return CurrentY >= MaxY - 1
                         else
                             return false
                         end
@@ -6065,8 +6076,11 @@ end
                     end)
                     --
                     Library:Connection(SectionScrolling:GetPropertyChangedSignal("CanvasPosition"), function()
-                        UpArrow.Visible = not Section:CheckArrows("Up")
-                        DownArrow.Visible = not Section:CheckArrows("Down")
+                        local CanScroll = SectionScrolling.AbsoluteCanvasSize.Y > SectionScrolling.AbsoluteWindowSize.Y + 1
+                        UpArrow.Visible = CanScroll and not Section:CheckArrows("Up")
+                        DownArrow.Visible = CanScroll and not Section:CheckArrows("Down")
+                        SectionFader2.Visible = CanScroll and not Section:CheckArrows("Up")
+                        SectionFader.Visible = CanScroll and not Section:CheckArrows("Down")
                     end)
                     --
                     Library:Connection(UpArrow.MouseButton1Click, function()
