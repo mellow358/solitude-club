@@ -3356,7 +3356,7 @@ end
             Size = UDim2.new(0, 10, 0, 10),
             Position = UDim2.new(0, 100, 0, 0),
             BackgroundTransparency = 1,
-            RichText = false,
+            RichText = true,
             BorderSizePixel = 0,
             TextYAlignment = Enum.TextYAlignment.Top,
             TextSize = Library.UI.FontSize,
@@ -3459,7 +3459,7 @@ end
             
             local ValueText = Options.Disable[1] and ((Value <= Options.Disable[2] or Value >= Options.Disable[3]) and Options.Disable[1]) or tostring(GetValue(Value)) .. Options.Ending
             --
-            SliderValue.Text = tostring(ValueText)
+            SliderValue.Text = "<b>" .. ValueText .. "</b>"
             --
             if Value ~= Slider.CurrentValue then
                 Slider.CurrentValue = Value
