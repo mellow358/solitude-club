@@ -434,89 +434,79 @@ do -- Library
         local IsMainUI = Table == Library.Objects
         local FadeSpeed = math.max(tonumber(Speed) or 0.075, Library.UI.TweenSpeed or 0.15)
         --
-        Library.FadeTweens = Library.FadeTweens or {}
         Library.FadeStates = Library.FadeStates or {}
         Library.FadeStates[MainUI] = (Library.FadeStates[MainUI] or 0) + 1
         local FadeState = Library.FadeStates[MainUI]
-
-        --// Only block input for the main window / popups.
-        --// Control containers (Toggle / Keybind / Dropdown / MultiBox / List rows)
-        --// must pass BlockInput = false, otherwise the container eats clicks
-        --// before they reach the child TextButton underneath.
+        --
         if BlockInput ~= false then
             MainUI.Active = State
         end
-
+        --
         if State then
             MainUI.Visible = true
         end
-
+        --
         if IsMainUI then
             Library.UI.Faded = not State
         end
-
-        local function TweenFade(Object, Goals)
-            if next(Goals) == nil then return end
-            --
-            local PreviousTween = Library.FadeTweens[Object]
-            if PreviousTween then
-                PreviousTween:Cancel()
-            end
-            --
-            local Tween = TweenService:Create(Object, TweenInfo.new(FadeSpeed, Enum.EasingStyle.Quad, State and Enum.EasingDirection.Out or Enum.EasingDirection.In), Goals)
-            Library.FadeTweens[Object] = Tween
-            --
-            Tween.Completed:Connect(function()
-                if Library.FadeTweens[Object] == Tween then
-                    Library.FadeTweens[Object] = nil
+        --
+        -- Match Gamesense: apply transparency immediately instead of creating
+        -- one tween per UI object. This keeps hide/show responsive and light.
+        if not State and IsMainUI then
+            for _, Object in ipairs(MainUI:GetDescendants()) do
+                if Object:IsA("Frame") and Object.Name == "ToggleMain" then
+                    Object.BackgroundTransparency = 1
                 end
-            end)
-            --
-            Tween:Play()
+            end
         end
-
+        --
         for _, Object in Table do
             if not Object[3] then
                 local Instance = Object[1]
                 local Properties = Object[2]
-                local Goals = {}
+                --
+                -- Stop any fade tween left by an earlier call before setting
+                -- the final transparency directly.
+                local PreviousTween = Library.FadeTweens and Library.FadeTweens[Instance]
+                if PreviousTween then
+                    PreviousTween:Cancel()
+                    Library.FadeTweens[Instance] = nil
+                end
                 --
                 if Instance.ClassName == "Frame" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                 elseif Instance.ClassName == "ImageLabel" or Instance.ClassName == "ImageButton" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
                     if (Properties["ImageTransparency"] or 0) ~= 1 then
-                        Goals.ImageTransparency = State and (Properties["ImageTransparency"] or 0) or 1
+                        Instance.ImageTransparency = State and (Properties["ImageTransparency"] or 0) or 1
                     end
                 elseif Instance.ClassName == "TextLabel" or Instance.ClassName == "TextButton" or Instance.ClassName == "TextBox" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
                     if (Properties["TextTransparency"] or 0) ~= 1 then
-                        Goals.TextTransparency = State and (Properties["TextTransparency"] or 0) or 1
+                        Instance.TextTransparency = State and (Properties["TextTransparency"] or 0) or 1
                     end
                 elseif Instance.ClassName == "ScrollingFrame" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Goals.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
                     end
                     --
                     if (Properties["ScrollBarImageTransparency"] or 0) ~= 1 then
-                        Goals.ScrollBarImageTransparency = State and (Properties["ScrollBarImageTransparency"] or 0) or 1
+                        Instance.ScrollBarImageTransparency = State and (Properties["ScrollBarImageTransparency"] or 0) or 1
                     end
                 elseif Instance.ClassName == "UIStroke" then
-                    Goals.Transparency = State and (Properties["Transparency"] or 0) or 1
+                    Instance.Transparency = State and (Properties["Transparency"] or 0) or 1
                 end
-                --
-                TweenFade(Instance, Goals)
             end
         end
-
+        --
         if not State then
             task.delay(FadeSpeed, function()
                 if not MainUI.Parent or Library.FadeStates[MainUI] ~= FadeState then return end
@@ -524,6 +514,7 @@ do -- Library
             end)
         end
     end
+    --
     --
         function Library:CheckFrameFirst(FrameA, FrameB)
         local Parent = FrameA.Parent
