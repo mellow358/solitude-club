@@ -4926,6 +4926,8 @@ end
             CloseBind = Enum.KeyCode.Insert,
         }, Options or {})
         --
+        Library.UI.CloseBind = Options.CloseBind
+        --
         local Window = {
             Visible = true,
             CurrentTab = nil,
@@ -5135,13 +5137,13 @@ end
         end
         --
         do -- Connections
-            Library:Connection(UserInputService.InputBegan, function(Input)
-                if Input.KeyCode == Library.UI.CloseBind then
-                    Window.Visible = not Window.Visible
-                    --
-                    Library:Fade(Window.Visible, Library.Objects, Outline, 0.2)
-                end
-            end)
+            Library:Connection(UserInputService.InputBegan, function(Input, GameProcessed)
+                if GameProcessed or Input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+                if Input.KeyCode ~= Library.UI.CloseBind then return end
+                --
+                Window.Visible = not Window.Visible
+                Library:Fade(Window.Visible, Library.Objects, Outline, 0.2)
+            end, "CloseBind")
             --
             Library:Resizable(Outline, ResizeButton, Options.MinResize, Options.MaxResize)
         end
