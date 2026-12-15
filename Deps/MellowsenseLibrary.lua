@@ -1652,7 +1652,6 @@ do -- Library
             Count = 1,
             ChangeToggle = false,
             Callback = function() end,
-            KeyCallback = function() end,
         }, Options or {})
         --
         if Options.Toggle == nil then return end
@@ -1730,7 +1729,7 @@ do -- Library
                     Library.Objects[KeybindObject] = {KeybindObject, OldValues[2], true}
                 end
                 --
-                Library:Fade(Bool, Library:GetObjectsTable(KeybindObject), KeybindObject, 0.075, false)
+                Library:Fade(Bool, Library:GetObjectsTable(KeybindObject), KeybindObject, 0.075)
                 Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
                     if not Bool then
                         Library.Objects[KeybindObject] = {KeybindObject, OldValues[2], false}
@@ -1741,53 +1740,55 @@ do -- Library
             function Keybind:Set(Key)
                 if Keybind.Hiding then return end
                 if typeof(Key) == "boolean" then return end
-
-                local ResolvedKey = Key
-
-                if typeof(ResolvedKey) == "string" then
-                    if ResolvedKey:sub(1, 4) == "KEY_" then
-                        ResolvedKey = ResolvedKey:sub(5)
-                    elseif ResolvedKey:sub(1, 6) == "Input_" then
-                        ResolvedKey = ResolvedKey:sub(7)
-                    end
-
-                    if table.find(UserInputTypeBinds, ResolvedKey) then
-                        ResolvedKey = Enum.UserInputType[ResolvedKey]
+                --
+                if typeof(Key) == "EnumItem" then
+                    Keybind.RegKeybind = Key
+                elseif typeof(Key) == "string" then
+                    if table.find(UserInputTypeBinds, Key) then
+                        Keybind.RegKeybind = Enum.UserInputType[Key]
+                        Key = Enum.UserInputType[Key]
                     else
-                        ResolvedKey = Enum.KeyCode[ResolvedKey]
+                        Keybind.RegKeybind = Enum.KeyCode[Key]
+                        Key = Enum.KeyCode[Key]
                     end
                 end
-
+                --
+                if typeof(Key) == "string" then
+                    if Key:find("KEY") then
+                        Key = Enum.KeyCode[Key:gsub("KEY_", "")]
+                    elseif Key:find("Input") then
+                        Key = Enum.UserInputType[Key:gsub("Input_", "")]
+                    end
+                end
+                --
                 local ValidKey = false
                 local KeyString = ""
-
-                if ResolvedKey and not table.find(Options.Blacklisted, ResolvedKey) and typeof(ResolvedKey) == "EnumItem" then
-                    if ResolvedKey.EnumType == Enum.KeyCode then
-                        KeyString = Library.UI.Keys[ResolvedKey] or UserInputService:GetStringForKeyCode(ResolvedKey)
-                        ValidKey = KeyString ~= nil and KeyString ~= ""
-                    elseif ResolvedKey.EnumType == Enum.UserInputType then
-                        KeyString = Library.UI.Keys[ResolvedKey]
-                        ValidKey = KeyString ~= nil and KeyString ~= ""
+                --
+                if table.find(Options.Blacklisted, Key) then
+                    Key = nil
+                end
+                --
+                if Key then
+                    if ((Key.EnumType == Enum.KeyCode and UserInputService:GetStringForKeyCode(Key) ~= "") or Library.UI.Keys[Key]) then
+                        ValidKey = true
+                        KeyString = Library.UI.Keys[Key] or UserInputService:GetStringForKeyCode(Key)
                     end
                 end
-
+                --
                 if ValidKey then
-                    Keybind.RegKeybind = ResolvedKey
                     Keybind.Keybind = KeyString
                     KeybindObject.Text = "[" .. KeyString:upper() .. "]"
+                    --
+                    Options.Callback(Key)
                     Library.Flags[Options.Flag] = Keybind
-                    -- Gamesense-style key-selection callback, separate from activation.
-                    Options.KeyCallback(ResolvedKey)
                 else
-                    Keybind.RegKeybind = nil
                     Keybind.Keybind = "[-]"
-                    KeybindObject.Text = "[-]"
+                    KeybindObject.Text = Keybind.Keybind
                 end
-
+                --
                 Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(117, 117, 117)})
                 KeybindObject.Size = UDim2.new(0, KeybindObject.TextBounds.X + 2, 0, 7)
             end
-            --
             --
             function Keybind:Toggle(Bool)
                 if Keybind.Hiding then return end
@@ -1811,10 +1812,11 @@ do -- Library
                 end
                 --
                 if Options.ChangeToggle then
-    Options.Toggle:Set(Keybind.State)
-else
-    Options.Callback(Keybind.State)
-end
+                    -- viuslaly toggle the UI element and update its state
+                    Options.Toggle:Set(Keybind.State)
+                else
+                    Options.Toggle:GetCallback(Keybind.State)
+                end
             end
             --
             task.delay(1, function()
@@ -1822,24 +1824,13 @@ end
             end)
             --
             function Keybind:Get()
-                if not Keybind.RegKeybind then return nil end
-
-                local KeyString
-                if Keybind.RegKeybind.EnumType == Enum.KeyCode then
-                    KeyString = tostring(Keybind.RegKeybind):match("^Enum%.KeyCode%.(.+)$")
-                elseif Keybind.RegKeybind.EnumType == Enum.UserInputType then
-                    KeyString = tostring(Keybind.RegKeybind):match("^Enum%.UserInputType%.(.+)$")
-                end
-
+                local KeyString = Keybind.RegKeybind.EnumType == Enum.KeyCode and tostring(Keybind.RegKeybind):match("^Enum%.KeyCode%.(.+)$") or tostring(Keybind.RegKeybind):match("^Enum%.UserInputType%.(.+)$")
+                --
                 return KeyString
             end
             --
             function Keybind:Active()
-                if not Keybind.RegKeybind or Keybind.Keybind == "[-]" then
-                    return false
-                end
-
-                return Keybind.State
+                return (Keybind.Keybind:lower() == "[-]" and true or Keybind.State)
             end
             --
             if Options.Mode == "Always on" then
@@ -2184,7 +2175,7 @@ end
             end)
             --
             Library:Connection(UserInputService.InputBegan, function(Input, Proccessed)
-                if Proccessed or Keybind.SelectingKeybind then return end
+                if Proccessed then return end
                 --
                 if (Input.UserInputType == Enum.UserInputType.Keyboard and Keybind.Keybind ~= "[-]" and Input.KeyCode == Keybind.RegKeybind) or (Input.UserInputType == Enum.UserInputType.MouseButton1 and Keybind.Keybind == "MB1") or (Input.UserInputType == Enum.UserInputType.MouseButton2 and Keybind.Keybind == "MB2") or (Input.UserInputType == Enum.UserInputType.MouseButton3 and Keybind.Keybind == "MMB") then
                     if Keybind.Mode == "Always on" then
@@ -4919,14 +4910,12 @@ end
     --
     function Library:Window(Options)
         Options = Library:Validate({
-            Name = "solitude.club",
+            Name = "gamesense",
             Size = UDim2.new(0, 700, 0, 612),
-            MinResize = UDim2.new(0, 600, 0, 500),
+            MinResize = UDim2.new(0, 500, 0, 400),
             MaxResize = UDim2.new(0, 10000, 0, 10000),
             CloseBind = Enum.KeyCode.Insert,
         }, Options or {})
-        --
-        Library.UI.CloseBind = Options.CloseBind
         --
         local Window = {
             Visible = true,
@@ -5138,11 +5127,12 @@ end
         --
         do -- Connections
             Library:Connection(UserInputService.InputBegan, function(Input)
-                if Input.KeyCode ~= Library.UI.CloseBind then return end
-                --
-                Window.Visible = not Window.Visible
-                Library:Fade(Window.Visible, Library.Objects, Outline, 0.2)
-            end, "CloseBind")
+                if Input.KeyCode == Library.UI.CloseBind then
+                    Window.Visible = not Window.Visible
+                    --
+                    Library:Fade(Window.Visible, Library.Objects, Outline, 0.2)
+                end
+            end)
             --
             Library:Resizable(Outline, ResizeButton, Options.MinResize, Options.MaxResize)
         end
