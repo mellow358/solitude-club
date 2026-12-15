@@ -3191,6 +3191,130 @@ do -- Library
         return Dropdown
     end
     --
+    function Library:DoubleSlider(Options)
+        Options = Library:Validate({
+            Name = "Preview Double Slider", Min = 0, Max = 100,
+            Default = {0, 100}, Decimal = 1, Ending = "", Hidden = false,
+            Risky = false, Parent = nil, Flag = Library:NewFlag(),
+            Callback = function() end
+        }, Options or {})
+
+        local Step = math.max(tonumber(Options.Decimal) or 1, 0.0000001)
+        local Range = Options.Max - Options.Min
+        if Range <= 0 then Range = 1 end
+        local Defaults = type(Options.Default) == "table" and Options.Default or {Options.Min, Options.Max}
+        local Slider = {MouseDown = false, Hiding = false, ActiveHandle = nil, Low = Options.Min, High = Options.Max}
+        local function Round(Value)
+            return math.clamp(Step * math.round(tonumber(Value) / Step), Options.Min, Options.Max)
+        end
+        local function Format(Value)
+            if Step >= 1 then return tostring(math.floor(Value + 0.5)) end
+            local Decimals = math.max(0, math.ceil(-math.log10(Step)))
+            return string.format("%." .. Decimals .. "f", Value)
+        end
+
+        local Preview = Library:CreateObject("Frame", {
+            Name = "PreviewDoubleSlider", BackgroundTransparency = 1,
+            Size = Options.Name == "" and UDim2.new(1, 0, 0, 7) or UDim2.new(1, 0, 0, 20),
+            BorderSizePixel = 0, Parent = Options.Parent
+        })
+        local Name = Library:CreateObject("TextLabel", {
+            FontFace = Library.UI.NewFont, TextColor3 = Options.Risky and Library.Theme.Default.Risky or Library.Theme.Default.TextColor,
+            Text = Options.Name, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, TextSize = Library.UI.FontSize,
+            Size = UDim2.new(1, 0, 1, 0), Parent = Preview
+        })
+        if Options.Risky then Library:AddTheme(Name, {TextColor3 = "Risky"}) end
+        Library:CreateObject("UIPadding", {PaddingTop = UDim.new(0, -4), PaddingLeft = UDim.new(0, 20), Parent = Preview})
+        local ValueLabel = Library:CreateObject("TextLabel", {
+            FontFace = Library.UI.NewFont, TextColor3 = Color3.fromRGB(198, 198, 198),
+            Text = "", BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
+            TextYAlignment = Enum.TextYAlignment.Top, TextSize = Library.UI.FontSize,
+            AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0),
+            Size = UDim2.new(0, 100, 0, 12), Parent = Preview
+        })
+        local Outline = Library:CreateObject("Frame", {
+            AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, -1, 1, 0),
+            Size = UDim2.new(1, -19, 0, 7), BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            BorderSizePixel = 0, Parent = Preview
+        })
+        local Back = Library:CreateObject("Frame", {
+            Position = UDim2.new(0, 1, 0, 1), Size = UDim2.new(1, -2, 1, -2),
+            BackgroundColor3 = Color3.fromRGB(68, 68, 68), BorderSizePixel = 0, Parent = Outline
+        })
+        Library:CreateObject("UIGradient", {Rotation = -90, Color = ColorSequence.new(Color3.fromRGB(81,81,81), Color3.fromRGB(68,68,68)), Parent = Back})
+        local Fill = Library:CreateObject("Frame", {BackgroundColor3 = Color3.new(1,1,1), BorderSizePixel = 0, Parent = Back})
+        local Gradient = Library:CreateObject("UIGradient", {Rotation = 90, Color = ColorSequence.new(Library.Theme.Default.Accent, Library.Theme.Default.SecondAccent), Parent = Fill})
+        Library:AddTheme(Gradient, {Color = {"Accent", "SecondAccent"}})
+        local LowHandle = Library:CreateObject("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 7, 0, 11), BackgroundColor3 = Color3.fromRGB(225,225,225), BorderSizePixel = 0, ZIndex = 5, Parent = Back})
+        local HighHandle = Library:CreateObject("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 7, 0, 11), BackgroundColor3 = Color3.fromRGB(225,225,225), BorderSizePixel = 0, ZIndex = 5, Parent = Back})
+        local Hitbox = Library:CreateObject("TextButton", {Text = "", BackgroundTransparency = 1, Size = UDim2.new(1,0,1,0), ZIndex = 6, Parent = Outline})
+
+        local function Update(Left, Right, Active, Notify)
+            Left, Right = Round(Left), Round(Right)
+            if Right < Left then Left, Right = Right, Left end
+            Slider.Low, Slider.High = Left, Right
+            local LP, HP = (Left - Options.Min) / Range, (Right - Options.Min) / Range
+            Fill.Position = UDim2.new(LP, 0, 0, 0)
+            Fill.Size = UDim2.new(math.max(HP - LP, 0), 0, 1, 0)
+            LowHandle.Position = UDim2.new(LP, 0, 0.5, 0)
+            HighHandle.Position = UDim2.new(HP, 0, 0.5, 0)
+            ValueLabel.Text = Format(Left) .. " - " .. Format(Right) .. Options.Ending
+            Library.Flags[Options.Flag] = Slider
+            if Notify then Options.Callback(Left, Right) end
+        end
+        local function SetRange(Value)
+            if type(Value) ~= "table" then return end
+            Update(Value[1] or Value.L or Slider.Low, Value[2] or Value.H or Slider.High, nil, true)
+        end
+        local function ValueFromX(X)
+            return Options.Min + Range * math.clamp((X - Back.AbsolutePosition.X) / math.max(Back.AbsoluteSize.X, 1), 0, 1)
+        end
+        local function Move(X)
+            if not Slider.ActiveHandle then return end
+            local Value = Round(ValueFromX(X))
+            if Slider.ActiveHandle == "Low" then Update(math.min(Value, Slider.High), Slider.High, nil, true)
+            else Update(Slider.Low, math.max(Value, Slider.Low), nil, true) end
+        end
+        function Slider:Get() return {Slider.Low, Slider.High} end
+        function Slider:Min() return Options.Min end
+        function Slider:Max() return Options.Max end
+        function Slider:Set(Value) SetRange(Value) end
+        function Slider:GetName() return Options.Name end
+        function Slider:SetVisible(State)
+            local Old = Library.Objects[Preview]
+            Slider.Hiding = not State
+            if State then Library.Objects[Preview] = {Preview, Old[2], true} end
+            Library:Fade(State, Library:GetObjectsTable(Preview), Preview, 0.075, false)
+            Library:TweenObject(Preview, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = State and (Options.Name == "" and UDim2.new(1,0,0,7) or UDim2.new(1,0,0,20)) or UDim2.new(1,0,0,-10)}, function()
+                if not State then Library.Objects[Preview] = {Preview, Old[2], false} end
+            end)
+        end
+        local function Begin(Input)
+            if Library.UI.Faded or Slider.Hiding then return end
+            local X = Input.Position.X
+            local V = ValueFromX(X)
+            Slider.ActiveHandle = math.abs(V - Slider.Low) <= math.abs(V - Slider.High) and "Low" or "High"
+            Slider.MouseDown = true
+            Library.UI.DraggingGui = Slider.ActiveHandle == "Low" and LowHandle or HighHandle
+            Move(X)
+        end
+        Library:Connection(Hitbox.InputBegan, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then Begin(Input) end
+        end)
+        Library:Connection(UserInputService.InputChanged, function(Input)
+            if Slider.MouseDown and (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) then Move(Input.Position.X) end
+        end)
+        Library:Connection(UserInputService.InputEnded, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Slider.MouseDown, Slider.ActiveHandle = false, nil
+            end
+        end)
+        Update(Defaults[1] or Options.Min, Defaults[2] or Options.Max, nil, true)
+        if Options.Hidden then Slider:SetVisible(false) end
+        return Slider
+    end
+    --
     function Library:Slider(Options)
         Options = Library:Validate({
             Name = "Preview Slider",
@@ -7064,6 +7188,11 @@ do -- Library
                 })
                 --
                 return Slider
+            end
+            --
+            function Sections:DoubleSlider(Options)
+                Options = Library:Validate({Name = "Preview Double Slider", Min = 0, Max = 100, Default = {0, 100}, Decimal = 1, Ending = "", Hidden = false, Risky = false, Flag = Library:NewFlag(), Callback = function() end}, Options or {})
+                return Library:DoubleSlider({Name = Options.Name, Min = Options.Min, Max = Options.Max, Default = Options.Default, Decimal = Options.Decimal, Ending = Options.Ending, Hidden = Options.Hidden, Parent = self.Elements.ContentHolder, Risky = Options.Risky, Flag = Options.Flag, Callback = Options.Callback})
             end
             --
             function Sections:Label(Options)
