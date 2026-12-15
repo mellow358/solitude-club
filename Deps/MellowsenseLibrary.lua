@@ -1652,6 +1652,7 @@ do -- Library
             Count = 1,
             ChangeToggle = false,
             Callback = function() end,
+            KeyCallback = function() end,
         }, Options or {})
         --
         if Options.Toggle == nil then return end
@@ -1774,8 +1775,9 @@ do -- Library
                     Keybind.RegKeybind = ResolvedKey
                     Keybind.Keybind = KeyString
                     KeybindObject.Text = "[" .. KeyString:upper() .. "]"
-                    -- Key selection must not invoke the activation callback.
                     Library.Flags[Options.Flag] = Keybind
+                    -- Gamesense-style key-selection callback, separate from activation.
+                    Options.KeyCallback(ResolvedKey)
                 else
                     Keybind.RegKeybind = nil
                     Keybind.Keybind = "[-]"
