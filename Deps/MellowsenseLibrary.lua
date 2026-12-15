@@ -5137,8 +5137,7 @@ end
         end
         --
         do -- Connections
-            Library:Connection(UserInputService.InputBegan, function(Input, GameProcessed)
-                if GameProcessed or Input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+            Library:Connection(UserInputService.InputBegan, function(Input)
                 if Input.KeyCode ~= Library.UI.CloseBind then return end
                 --
                 Window.Visible = not Window.Visible
