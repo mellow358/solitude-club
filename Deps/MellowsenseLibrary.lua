@@ -52,6 +52,8 @@ do -- Library
             Name = "solitude.club",
             CloseBind = Enum.KeyCode.Insert,
             SectionResizeIncrements = 1,
+            Animations = true, -- set to false to turn every animation below off
+            ResizeSpeed = 20, -- higher = snappier resize easing (UI + section)
             WatermarkRefreshRate = 1,
             MainUI = nil,
             Initialized = false,
@@ -153,9 +155,7 @@ do -- Library
         Table = Table or Library.Connections
         --
         local Connection; Connection = Signal:Connect(function(...)
-            local Args = {...}
-            --
-            local Success, Message = pcall(function() coroutine.wrap(Func)(unpack(Args)) end)
+            local Success, Message = pcall(Func, ...)
             --
             if not Success and not Library.Errors[Message] then
                 if Library.Notify then
@@ -186,11 +186,13 @@ do -- Library
         --
         local Tween = TweenService:Create(Object, Info, Goal)
         --
-        Library:Connection(Tween.Completed, Callback or function() end)
+        if Callback then
+            Tween.Completed:Once(function()
+                Callback()
+            end)
+        end
         --
         Tween:Play()
-        --
-        Library.Tweens[#Library.Tweens + 1] = Tween
     end
     --
     function Library:NewFlag()
@@ -430,9 +432,61 @@ do -- Library
         return UDim2.new(Position.X.Scale, ClampedX, Position.Y.Scale, ClampedY)
     end
     --
+    Library.FadeJobs = {}
+    --
+    -- One shared loop drives every fade. This replaces creating a tween (and a
+    -- connection) per object, so open/close animations stay cheap.
+    function Library:StartFadeLoop()
+        if Library.FadeLoop then return end
+        --
+        local Connection
+        Connection = RunService.PreRender:Connect(function()
+            if IsMobile then
+                Library.FadeFlip = not Library.FadeFlip
+                --
+                if Library.FadeFlip then return end
+            end
+            --
+            local Now = os.clock()
+            local Jobs = Library.FadeJobs
+            --
+            for Index = #Jobs, 1, -1 do
+                local Job = Jobs[Index]
+                --
+                if Library.FadeStates[Job.MainUI] ~= Job.Token then
+                    table.remove(Jobs, Index) -- a newer fade took over this UI
+                else
+                    local Progress = math.clamp((Now - Job.Start) / Job.Duration, 0, 1)
+                    local Eased = 1 - (1 - Progress) ^ 3
+                    --
+                    for _, Item in Job.Items do
+                        Item[1][Item[2]] = Progress >= 1 and Item[4] or (Item[3] + (Item[4] - Item[3]) * Eased)
+                    end
+                    --
+                    if Progress >= 1 then
+                        table.remove(Jobs, Index)
+                    end
+                end
+            end
+            --
+            if #Jobs == 0 then
+                Connection:Disconnect()
+                Library.FadeLoop = nil
+                --
+                local Found = table.find(Library.Connections, Connection)
+                if Found then table.remove(Library.Connections, Found) end
+            end
+        end)
+        --
+        Library.FadeLoop = Connection
+        table.insert(Library.Connections, Connection)
+    end
+    --
     function Library:Fade(State, Table, MainUI, Speed, BlockInput)
         local IsMainUI = Table == Library.Objects
+        local Instant = tonumber(Speed) == 0
         local FadeSpeed = math.max(tonumber(Speed) or 0.075, Library.UI.TweenSpeed or 0.15)
+        local Animate = Library.UI.Animations ~= false and not Instant
         --
         Library.FadeStates = Library.FadeStates or {}
         Library.FadeStates[MainUI] = (Library.FadeStates[MainUI] or 0) + 1
@@ -450,8 +504,6 @@ do -- Library
             Library.UI.Faded = not State
         end
         --
-        -- Match Gamesense: apply transparency immediately instead of creating
-        -- one tween per UI object. This keeps hide/show responsive and light.
         if not State and IsMainUI then
             for _, Object in ipairs(MainUI:GetDescendants()) do
                 if Object:IsA("Frame") and Object.Name == "ToggleMain" then
@@ -460,51 +512,70 @@ do -- Library
             end
         end
         --
+        local Items = {}
+        --
+        local function Queue(Instance, Property, Original)
+            local Target = State and Original or 1
+            local From = Instance[Property]
+            --
+            if From == Target then return end
+            --
+            if Animate then
+                Items[#Items + 1] = {Instance, Property, From, Target}
+            else
+                Instance[Property] = Target
+            end
+        end
+        --
         for _, Object in Table do
             if not Object[3] then
                 local Instance = Object[1]
                 local Properties = Object[2]
                 --
-                -- Stop any fade tween left by an earlier call before setting
-                -- the final transparency directly.
-                local PreviousTween = Library.FadeTweens and Library.FadeTweens[Instance]
-                if PreviousTween then
-                    PreviousTween:Cancel()
-                    Library.FadeTweens[Instance] = nil
-                end
-                --
                 if Instance.ClassName == "Frame" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Queue(Instance, "BackgroundTransparency", Properties["BackgroundTransparency"] or 0)
                     end
                 elseif Instance.ClassName == "ImageLabel" or Instance.ClassName == "ImageButton" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Queue(Instance, "BackgroundTransparency", Properties["BackgroundTransparency"] or 0)
                     end
                     --
                     if (Properties["ImageTransparency"] or 0) ~= 1 then
-                        Instance.ImageTransparency = State and (Properties["ImageTransparency"] or 0) or 1
+                        Queue(Instance, "ImageTransparency", Properties["ImageTransparency"] or 0)
                     end
                 elseif Instance.ClassName == "TextLabel" or Instance.ClassName == "TextButton" or Instance.ClassName == "TextBox" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Queue(Instance, "BackgroundTransparency", Properties["BackgroundTransparency"] or 0)
                     end
                     --
                     if (Properties["TextTransparency"] or 0) ~= 1 then
-                        Instance.TextTransparency = State and (Properties["TextTransparency"] or 0) or 1
+                        Queue(Instance, "TextTransparency", Properties["TextTransparency"] or 0)
                     end
                 elseif Instance.ClassName == "ScrollingFrame" then
                     if (Properties["BackgroundTransparency"] or 0) ~= 1 then
-                        Instance.BackgroundTransparency = State and (Properties["BackgroundTransparency"] or 0) or 1
+                        Queue(Instance, "BackgroundTransparency", Properties["BackgroundTransparency"] or 0)
                     end
                     --
                     if (Properties["ScrollBarImageTransparency"] or 0) ~= 1 then
-                        Instance.ScrollBarImageTransparency = State and (Properties["ScrollBarImageTransparency"] or 0) or 1
+                        Queue(Instance, "ScrollBarImageTransparency", Properties["ScrollBarImageTransparency"] or 0)
                     end
                 elseif Instance.ClassName == "UIStroke" then
-                    Instance.Transparency = State and (Properties["Transparency"] or 0) or 1
+                    Queue(Instance, "Transparency", Properties["Transparency"] or 0)
                 end
             end
+        end
+        --
+        if #Items > 0 then
+            Library.FadeJobs[#Library.FadeJobs + 1] = {
+                MainUI = MainUI,
+                Token = FadeState,
+                Start = os.clock(),
+                Duration = FadeSpeed,
+                Items = Items,
+            }
+            --
+            Library:StartFadeLoop()
         end
         --
         if not State then
@@ -515,8 +586,7 @@ do -- Library
         end
     end
     --
-    --
-        function Library:CheckFrameFirst(FrameA, FrameB)
+    function Library:CheckFrameFirst(FrameA, FrameB)
         local Parent = FrameA.Parent
         local Frames = {}
         local IndexA, IndexB
@@ -548,6 +618,7 @@ do -- Library
     --
     function Library:Resizable(Object, DragFrame, MinResize, MaxResize, Increments, UseIcon, UseParent, Delay)
         local StartingSize, ObjectSize, Dragging, MouseLocation, PerformanceDragUI, NewMouse, Hovering
+        local Target, LastTick -- Target = size we are easing towards
         --
         local function UpdateSize()
             if not MouseLocation then return end
@@ -612,10 +683,16 @@ do -- Library
                 Dragging = true
                 MouseLocation = UserInputService:GetMouseLocation()
                 StartingSize = Object.Size
+                Target = nil
             end
         end)
         --
         Library:Connection(RunService.PreRender, function()
+            if not (Hovering or Dragging or Target) then
+                LastTick = nil
+                return
+            end
+            --
             if (Hovering or Dragging) and UseIcon then
                 local MousePosition = UserInputService:GetMouseLocation()
                 --
@@ -639,12 +716,59 @@ do -- Library
                 NewMouse.Position = UDim2.new(0, MousePosition.X, 0, MousePosition.Y)
             end
             --
-            if Dragging then
-                if Delay then task.delay(Delay, function()
+            local Now = os.clock()
+            local DeltaTime = math.min(Now - (LastTick or Now), 0.1)
+            LastTick = Now
+            --
+            if Library.UI.Animations == false then
+                if Dragging then
+                    if Delay then task.delay(Delay, function()
+                            Object.Size = UpdateSize()
+                        end)
+                    else
                         Object.Size = UpdateSize()
-                    end)
+                    end
+                end
+                --
+                return
+            end
+            --
+            if Dragging then
+                local NewTarget = UpdateSize()
+                --
+                if NewTarget then
+                    Target = NewTarget
+                end
+            end
+            --
+            if Target then
+                local Current = Object.Size
+                local Alpha = 1 - math.exp(-DeltaTime * (Library.UI.ResizeSpeed or 20))
+                --
+                local function Step(From, Goal)
+                    local Diff = Goal - From
+                    --
+                    if math.abs(Diff) <= 1 then return Goal end
+                    --
+                    local Delta = Diff * Alpha
+                    if math.abs(Delta) < 1 then
+                        Delta = Diff > 0 and 1 or -1
+                    end
+                    --
+                    return math.round(From + Delta)
+                end
+                --
+                local NewX = Step(Current.X.Offset, Target.X.Offset)
+                local NewY = Step(Current.Y.Offset, Target.Y.Offset)
+                --
+                if NewX == Target.X.Offset and NewY == Target.Y.Offset then
+                    Object.Size = Target
+                    --
+                    if not Dragging then
+                        Target = nil
+                    end
                 else
-                    Object.Size = UpdateSize()
+                    Object.Size = UDim2.new(Target.X.Scale, NewX, Target.Y.Scale, NewY)
                 end
             end
         end)
@@ -654,11 +778,14 @@ do -- Library
                 if NewMouse then NewMouse:Destroy() NewMouse = nil end
                 --
                 if UseParent then
+                    -- use the size we are easing to, so siblings clamp to the final size
+                    local ObjectHeight = Target and Target.Y.Offset or Object.AbsoluteSize.Y
+                    --
                     for _, Child in Object.Parent:GetChildren() do
                         if Child:IsA("Frame") and Child ~= Object then
                             if Library:CheckFrameFirst(Object, Child) then
-                                if Child.AbsoluteSize.Y >= (Object.Parent.AbsoluteSize.Y - Object.AbsoluteSize.Y) - 57 then
-                                    Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (Object.Parent.AbsoluteSize.Y - Object.AbsoluteSize.Y) - 57))
+                                if Child.AbsoluteSize.Y >= (Object.Parent.AbsoluteSize.Y - ObjectHeight) - 57 then
+                                    Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (Object.Parent.AbsoluteSize.Y - ObjectHeight) - 57))
                                 end
                             end
                         end
@@ -7165,9 +7292,32 @@ do -- Library
         --
         function Library:CreateWatermark()
             local Watermark = {
-                CanUse = true,
-                Tick = tick(),
-                RefreshTick = tick(),
+                CanUse = true, -- Watermark:SetVisible()
+                Displayed = true,
+                Count = 0,
+                FadeToken = 0,
+                Frames = 0,
+                FPS = 60,
+                Ping = nil,
+                CPU = nil, -- ms of CPU time per frame
+                GPU = nil, -- ms of GPU time per frame
+                RefreshTick = tick() - Library.UI.WatermarkRefreshRate + 0.25,
+                Enabled = {Logo = true, FPS = true, Clock = true}, -- default = what the old watermark showed
+            }
+            --
+            -- Render order. Watermark:Selected() only decides which of these are shown.
+            local Order = {"Logo", "FPS", "Ping", "CPU", "GPU", "Clock"}
+            --
+            local Aliases = {
+                logo = "Logo",
+                fps = "FPS",
+                ping = "Ping",
+                cpu = "CPU",
+                cpuusage = "CPU",
+                gpu = "GPU",
+                gpuusage = "GPU",
+                clock = "Clock",
+                time = "Clock",
             }
             --
             local MainWatermark = Library:CreateObject("Frame", {
@@ -7236,41 +7386,263 @@ do -- Library
                 Parent = WatermarkText
             }, true)
             --
+            local function GetAccent()
+                local Color = Library.Theme.Default.Accent
+                --
+                return ("rgb(%d, %d, %d)"):format(math.floor(Color.R * 255 + 0.5), math.floor(Color.G * 255 + 0.5), math.floor(Color.B * 255 + 0.5))
+            end
+            --
+            local function SafeStat(Getter)
+                local Success, Value = pcall(Getter)
+                --
+                return Success and tonumber(Value) or nil
+            end
+            --
+            local function ToPercent(Milliseconds)
+                if not Milliseconds then return nil end
+                --
+                -- share of the frame time that was spent on this unit
+                local FrameTime = 1000 / math.max(Watermark.FPS, 1)
+                --
+                return math.clamp(math.round((Milliseconds / FrameTime) * 100), 0, 100)
+            end
+            --
+            local NormalColor = "rgb(208, 208, 208)" -- same color the clock always had
+            --
+            local Builders = {
+                Logo = function(Accent)
+                    return ("<font color='%s'>solitude</font><font color='%s'>.club</font>"):format(NormalColor, Accent)
+                end,
+                FPS = function(Accent)
+                    return ("<font color='%s'>%d</font> <font color='%s' size='10'>FPS</font>"):format(Accent, Watermark.FPS, NormalColor)
+                end,
+                Ping = function(Accent)
+                    return ("<font color='%s'>%s</font>"):format(Accent, Watermark.Ping and (math.round(Watermark.Ping) .. "ms") or "N/A")
+                end,
+                CPU = function(Accent)
+                    local Percent = ToPercent(Watermark.CPU)
+                    --
+                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>CPU</font>"):format(NormalColor, Percent and (Percent .. "%") or "N/A", Accent)
+                end,
+                GPU = function(Accent)
+                    local Percent = ToPercent(Watermark.GPU)
+                    --
+                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>GPU</font>"):format(NormalColor, Percent and (Percent .. "%") or "N/A", Accent)
+                end,
+                Clock = function(Accent)
+                    return ("<font color='%s'>%s</font>"):format(NormalColor, os.date("%H:%M:%S"))
+                end,
+            }
+            --
+            local FadeInfo = TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+            local ResizeInfo = TweenInfo.new(0.2, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+            local ResizeTween
+            --
             do -- Functions
+                function Watermark:Sample()
+                    if Watermark.Enabled.Ping then
+                        Watermark.Ping = SafeStat(function()
+                            return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+                        end) or SafeStat(function()
+                            return Client:GetNetworkPing() * 1000
+                        end)
+                    end
+                    --
+                    if Watermark.Enabled.CPU then
+                        Watermark.CPU = SafeStat(function()
+                            return Stats.PerformanceStats.CPU:GetValue()
+                        end)
+                    end
+                    --
+                    if Watermark.Enabled.GPU then
+                        Watermark.GPU = SafeStat(function()
+                            return Stats.PerformanceStats.GPU:GetValue()
+                        end)
+                    end
+                end
+                --
+                function Watermark:ApplyVisibility(Instant)
+                    local Want = Watermark.CanUse and Watermark.Count > 0
+                    --
+                    if Want == Watermark.Displayed then return end
+                    --
+                    Watermark.Displayed = Want
+                    Watermark.FadeToken += 1
+                    --
+                    local Token = Watermark.FadeToken
+                    local Goal = Want and 0 or 1
+                    --
+                    if Want then
+                        MainWatermark.Visible = true
+                    end
+                    --
+                    if Instant or Library.UI.Animations == false then
+                        MainWatermark.BackgroundTransparency = Goal
+                        WatermarkText.TextTransparency = Goal
+                        UIStroke.Transparency = Goal
+                        Stroke.Transparency = Goal
+                        MainWatermark.Visible = Want
+                        --
+                        return
+                    end
+                    --
+                    TweenService:Create(MainWatermark, FadeInfo, {BackgroundTransparency = Goal}):Play()
+                    TweenService:Create(WatermarkText, FadeInfo, {TextTransparency = Goal}):Play()
+                    TweenService:Create(UIStroke, FadeInfo, {Transparency = Goal}):Play()
+                    TweenService:Create(Stroke, FadeInfo, {Transparency = Goal}):Play()
+                    --
+                    if not Want then
+                        task.delay(FadeInfo.Time, function()
+                            if Watermark.FadeToken == Token then
+                                MainWatermark.Visible = false
+                            end
+                        end)
+                    end
+                end
+                --
+                function Watermark:Resize(Animate)
+                    local Width = WatermarkText.TextBounds.X + 44
+                    local Size = UDim2.new(0, Width, 0, MainWatermark.Size.Y.Offset)
+                    local Position = UDim2.new(1, -Width - 5, 0, 5)
+                    --
+                    if ResizeTween then
+                        ResizeTween:Cancel()
+                        ResizeTween = nil
+                    end
+                    --
+                    if Animate and Library.UI.Animations ~= false then
+                        ResizeTween = TweenService:Create(MainWatermark, ResizeInfo, {Size = Size, Position = Position})
+                        ResizeTween:Play()
+                    else
+                        MainWatermark.Size = Size
+                        MainWatermark.Position = Position
+                    end
+                end
+                --
+                function Watermark:Update(Instant)
+                    local Accent = GetAccent()
+                    local Parts = {}
+                    --
+                    for _, Name in Order do
+                        if Watermark.Enabled[Name] then
+                            Parts[#Parts + 1] = Builders[Name](Accent)
+                        end
+                    end
+                    --
+                    Watermark.Count = #Parts
+                    WatermarkText.Text = table.concat(Parts, "  ")
+                    --
+                    local Want = Watermark.CanUse and Watermark.Count > 0
+                    --
+                    Watermark:Resize(not Instant and Watermark.Displayed and Want)
+                    Watermark:ApplyVisibility(Instant)
+                end
+                --
+                function Watermark:SetVisible(State)
+                    Watermark.CanUse = State and true or false
+                    --
+                    if Watermark.CanUse then
+                        Watermark.Frames = 0
+                        Watermark.RefreshTick = tick()
+                        Watermark:Sample()
+                    end
+                    --
+                    Watermark:Update()
+                end
+                --
+                function Watermark:IsVisible()
+                    return Watermark.Displayed
+                end
+                --
+                function Watermark:GetSelected()
+                    local Selected = {}
+                    --
+                    for _, Name in Order do
+                        if Watermark.Enabled[Name] then
+                            Selected[#Selected + 1] = Name
+                        end
+                    end
+                    --
+                    return Selected
+                end
+                --
+                -- Watermark:Selected({"Logo", "FPS", "CPU usage"})    -- table / multibox value
+                -- Watermark:Selected("Logo", "FPS", "Clock")          -- or separate strings
+                -- Watermark:Selected()                                -- no args = returns what is selected
+                -- Options: Logo, FPS, Ping, CPU (or "CPU usage"), GPU (or "GPU usage"), Clock
+                function Watermark:Selected(...)
+                    if select("#", ...) == 0 or (select("#", ...) == 1 and (...) == nil) then
+                        return Watermark:GetSelected()
+                    end
+                    --
+                    local Found = {}
+                    --
+                    local function Collect(Value)
+                        if typeof(Value) == "table" then
+                            for Key, Item in Value do
+                                if typeof(Key) == "string" then
+                                    if Item then Collect(Key) end -- {Logo = true, FPS = false}
+                                else
+                                    Collect(Item)
+                                end
+                            end
+                        elseif typeof(Value) == "string" then
+                            local Key = (Value:lower():gsub("[%s_%-]+", ""))
+                            local Name = Aliases[Key]
+                            --
+                            if Name then
+                                Found[Name] = true
+                            end
+                        end
+                    end
+                    --
+                    for _, Value in {...} do
+                        Collect(Value)
+                    end
+                    --
+                    Watermark.Enabled = Found
+                    Watermark:Sample()
+                    Watermark:Update()
+                    --
+                    return Watermark:GetSelected()
+                end
+            end
+            --
+            do -- Backwards compatible helpers
                 function Library:ToggleWatermark(State)
-                    Watermark.CanUse = State
-                    MainWatermark.Visible = State
+                    Watermark:SetVisible(State)
                 end
                 --
                 function Library:UpdateWatermark(Text)
-                    if Watermark.CanUse and not MainWatermark.Visible then MainWatermark.Visible = true end
-                    --
                     WatermarkText.Text = tostring(Text)
-                    MainWatermark.Size = UDim2.new(0, WatermarkText.TextBounds.X + 44, 0, MainWatermark.Size.Y.Offset)
-                    MainWatermark.Position = UDim2.new(1, -(MainWatermark.Size.X.Offset) - 5, 0, 5)
+                    Watermark:Resize(false)
                 end
             end
             --
-            local R, G, B = Library.Theme.Default.Accent.R * 255, Library.Theme.Default.Accent.G * 255, Library.Theme.Default.Accent.B * 255
-            --
-            Library:UpdateWatermark(("solitude<font color='rgb(%d, %d, %d)'>.club</font>  <font color='rgb(%d, %d, %d)'>%s</font> <font size='10'>FPS</font>  %s"):format(R, G, B, R, G, B, "60", os.date("%H:%M:%S")))
+            Library.Watermark = Watermark
+            Watermark:Sample()
+            Watermark:Update(true)
             --
             do -- Connections
-                Library:Connection(RunService.PostSimulation, function()
-                    if Library.UI.Initialized and MainWatermark.Visible then
-                        local R, G, B = Library.Theme.Default.Accent.R * 255, Library.Theme.Default.Accent.G * 255, Library.Theme.Default.Accent.B * 255
-                        local FPS = math.floor(1 / math.abs(Watermark.Tick - tick()))
+                Library:Connection(RunService.PreRender, function()
+                    if not (Library.UI.Initialized and Watermark.CanUse) then return end
+                    --
+                    Watermark.Frames += 1
+                    --
+                    local Elapsed = tick() - Watermark.RefreshTick
+                    --
+                    if Elapsed >= Library.UI.WatermarkRefreshRate then
+                        Watermark.FPS = math.max(1, math.floor((Watermark.Frames / Elapsed) + 0.5))
+                        Watermark.Frames = 0
+                        Watermark.RefreshTick = tick()
                         --
-                        Watermark.Tick = tick()
-                        --
-                        if (tick() - Watermark.RefreshTick) > Library.UI.WatermarkRefreshRate then
-                            Library:UpdateWatermark(("solitude<font color='rgb(%d, %d, %d)'>.club</font>  <font color='rgb(%d, %d, %d)'>%s</font> <font size='10'>FPS</font>  %s"):format(R, G, B, R, G, B, FPS, os.date("%H:%M:%S")))
-                            --
-                            Watermark.RefreshTick = tick()
-                        end
+                        Watermark:Sample()
+                        Watermark:Update()
                     end
                 end)
             end
+            --
+            return Watermark
         end
         --
         function Library:Notify(Options)
@@ -7441,13 +7813,15 @@ do -- Library
         function Library:Init()
             Library.UI.Initialized = true
             --
-            Library:CreateWatermark()
+            local Watermark = Library:CreateWatermark()
             --
             Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), function()
                 Viewport = Camera.ViewportSize
                 --
                 Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
             end)
+            --
+            return Watermark
         end
         --
         function Library:Unload()
