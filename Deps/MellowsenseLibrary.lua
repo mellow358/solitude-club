@@ -1805,6 +1805,10 @@ do -- Library
         Library.Flags[Options.Flag] = Keybind
         Library.UI.TotalKeybindModes += 1
         --
+        -- urutan di keybind list = urutan keybind dibuat (kayak juju universal)
+        Library.KeybindSeq += 1
+        Library.KeybindOrders[Keybind] = Library.KeybindSeq
+        --
         local KeybindObject = Library:CreateObject("TextLabel", {
             FontFace = Font.new("rbxassetid://12187371840", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
             TextColor3 = Color3.fromRGB(117, 117, 117),
@@ -1942,8 +1946,8 @@ do -- Library
                     }
                 end
                 --
-                if Library.Keybinder then
-                    Library.Keybinder:Refresh(Keybind)
+                if Library.KeybinderObject then
+                    Library.KeybinderObject:Refresh(Keybind)
                 end
             end
             --
@@ -2533,14 +2537,12 @@ do -- Library
         --
         do -- Functions
             function MultiBox:Set(Values)
+                if typeof(Values) ~= "table" then return end
+                --
                 for Index, Item in MultiBox.AllItems do
-                    if not table.find(Values, Index) then
-                        MultiBox.Items[Index] = false
-                    else
-                        MultiBox.Items[Index] = true
+                    if MultiBox.Items[Index] ~= (table.find(Values, Index) ~= nil) then
+                        Item:Toggle()
                     end
-                    --
-                    Item:Toggle()
                 end
             end
             --
@@ -2576,6 +2578,7 @@ do -- Library
                 }
                 --
                 MultiBox.Items[Value] = Item
+                MultiBox.AllItems[Value] = Item
                 --
                 local Inactive = Library:CreateObject("TextLabel", {
                     FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
@@ -7515,17 +7518,17 @@ do -- Library
                     return ("<font color='%s'>%d</font> <font color='%s' size='10'>FPS</font>"):format(Accent, Watermark.FPS, NormalColor)
                 end,
                 Ping = function(Accent)
-                    return ("<font color='%s'>%s</font>"):format(Accent, Watermark.Ping and (math.round(Watermark.Ping) .. "ms") or "N/A")
+                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>%s</font>"):format(Accent, Watermark.Ping and math.round(Watermark.Ping) or "N/A", NormalColor, Watermark.Ping and "MS" or "")
                 end,
                 CPU = function(Accent)
                     local Percent = ToPercent(Watermark.CPU)
                     --
-                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>CPU</font>"):format(NormalColor, Percent and (Percent .. "%") or "N/A", Accent)
+                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>CPU</font>"):format(Accent, Percent and (Percent .. "%") or "N/A", NormalColor)
                 end,
                 GPU = function(Accent)
                     local Percent = ToPercent(Watermark.GPU)
                     --
-                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>GPU</font>"):format(NormalColor, Percent and (Percent .. "%") or "N/A", Accent)
+                    return ("<font color='%s'>%s</font> <font color='%s' size='10'>GPU</font>"):format(Accent, Percent and (Percent .. "%") or "N/A", NormalColor)
                 end,
                 Clock = function(Accent)
                     return ("<font color='%s'>%s</font>"):format(NormalColor, os.date("%H:%M:%S"))
@@ -7717,7 +7720,7 @@ do -- Library
                 end
             end
             --
-            Library.Watermark = Watermark
+            Library.WatermarkObject = Watermark
             Watermark:Sample()
             Watermark:Update(true)
             --
@@ -7744,17 +7747,13 @@ do -- Library
         end
         --
         function Library:CreateKeybinder()
-            local GuiService = game:GetService("GuiService")
-            local HasDrawing = Drawing ~= nil and typeof(Drawing.new) == "function"
-            --
             local Keybinder = {
                 CanUse = false,
                 Displayed = false,
                 Rows = {},
                 Count = 0,
                 FadeToken = 0,
-                Alpha = Instance.new("NumberValue"),
-                Drawings = {},
+                Alpha = Instance.new("NumberValue")
             }
             --
             local FadeInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -7851,61 +7850,31 @@ do -- Library
             end
             --
             local function NewText(Parent, Size, Outline, Align)
-                local Text = {Align = Align, Outline = Outline}
+                local Text = {}
                 --
-                if HasDrawing then
-                    Text.Object = Drawing.new("Text")
-                    Text.Object.Font = 2
-                    Text.Object.Size = Size
-                    Text.Object.Color = Color3.fromRGB(255, 255, 255)
-                    Text.Object.Outline = Outline
-                    Text.Object.OutlineColor = Color3.fromRGB(0, 0, 0)
-                    Text.Object.Center = Align == "Center"
-                    Text.Object.Transparency = 0
-                    Text.Object.Visible = false
-                    Keybinder.Drawings[#Keybinder.Drawings + 1] = Text.Object
-                else
-                    Text.Object = Library:CreateObject("TextLabel", {
-                        Size = UDim2.new(1, 0, 1, 0),
-                        BackgroundTransparency = 1,
-                        BorderSizePixel = 0,
-                        FontFace = Font.fromEnum(Enum.Font.Roboto),
-                        Text = "",
-                        TextColor3 = Color3.fromRGB(255, 255, 255),
-                        TextSize = Size,
-                        TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-                        TextStrokeTransparency = 1,
-                        TextTransparency = 1,
-                        TextXAlignment = Enum.TextXAlignment[Align],
-                        ZIndex = 10000,
-                        Parent = Parent
-                    }, true)
-                end
+                Text.Object = Library:CreateObject("TextLabel", {
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    Text = "",
+                    TextColor3 = Color3.fromRGB(255, 255, 255),
+                    TextSize = Size,
+                    TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+                    TextStrokeTransparency = 1,
+                    TextTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment[Align],
+                    ZIndex = 10000,
+                    Parent = Parent
+                }, true)
                 --
                 function Text:SetText(Value)
                     Text.Object.Text = Value
                 end
                 --
                 function Text:SetAlpha(Value)
-                    if HasDrawing then
-                        Text.Object.Transparency = Value
-                        Text.Object.Visible = Value > 0
-                    else
-                        Text.Object.TextTransparency = 1 - Value
-                        Text.Object.TextStrokeTransparency = Outline and (1 - Value) or 1
-                    end
-                end
-                --
-                function Text:Place(X, Y, Width)
-                    if not HasDrawing then return end
-                    --
-                    if Align == "Right" then
-                        Text.Object.Position = Vector2.new(X + Width - Text.Object.TextBounds.X, Y)
-                    elseif Align == "Center" then
-                        Text.Object.Position = Vector2.new(X + Width / 2, Y)
-                    else
-                        Text.Object.Position = Vector2.new(X, Y)
-                    end
+                    Text.Object.TextTransparency = 1 - Value
+                    Text.Object.TextStrokeTransparency = Outline and (1 - Value) or 1
                 end
                 --
                 return Text
@@ -7913,6 +7882,8 @@ do -- Library
             --
             local TitleText = NewText(Header, 16, false, "Center")
             TitleText:SetText("keybinds")
+            TitleText.Object.Position = UDim2.new(0, 0, 0, 6)
+            TitleText.Object.Size = UDim2.new(1, 0, 0, 16)
             --
             local function ApplyRowAlpha(Row)
                 local Value = Row.Alpha.Value * Keybinder.Alpha.Value
@@ -7924,17 +7895,15 @@ do -- Library
             local function CreateRow()
                 local Row = {Active = false, Token = 0, Alpha = Instance.new("NumberValue")}
                 --
-                if not HasDrawing then
-                    Row.Frame = Library:CreateObject("Frame", {
-                        Name = "Row",
-                        Size = UDim2.new(1, 0, 0, 16),
-                        BackgroundTransparency = 1,
-                        BorderSizePixel = 0,
-                        Visible = false,
-                        ZIndex = 9999,
-                        Parent = Container
-                    }, true)
-                end
+                Row.Frame = Library:CreateObject("Frame", {
+                    Name = "Row",
+                    Size = UDim2.new(1, 0, 0, 16),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Visible = false,
+                    ZIndex = 9999,
+                    Parent = Container
+                }, true)
                 --
                 Row.Name = NewText(Row.Frame, 14, true, "Left")
                 Row.Mode = NewText(Row.Frame, 14, true, "Right")
@@ -7947,33 +7916,6 @@ do -- Library
             end
             --
             do -- Functions
-                function Keybinder:Reposition()
-                    if not HasDrawing then return end
-                    --
-                    local Inset = Library.UI.ScreenGUI.IgnoreGuiInset and Vector2.zero or GuiService:GetGuiInset()
-                    local Origin = Vector2.new(Root.Position.X.Offset, Root.Position.Y.Offset) + Inset
-                    local Active = {}
-                    --
-                    TitleText:Place(Origin.X, Origin.Y + 6, 180)
-                    --
-                    for _, Row in Keybinder.Rows do
-                        if Row.Active then
-                            Active[#Active + 1] = Row
-                        end
-                    end
-                    --
-                    table.sort(Active, function(A, B)
-                        return A.Order < B.Order
-                    end)
-                    --
-                    for Index, Row in Active do
-                        local Y = Origin.Y + 12 + 16 * Index
-                        --
-                        Row.Name:Place(Origin.X, Y, 180)
-                        Row.Mode:Place(Origin.X, Y, 180)
-                    end
-                end
-                --
                 function Keybinder:Apply()
                     local Want = Keybinder.CanUse and Keybinder.Count > 0
                     --
@@ -7986,7 +7928,6 @@ do -- Library
                     --
                     if Want then
                         Root.Visible = true
-                        Keybinder:Reposition()
                     end
                     --
                     for _, Target in HeaderTargets do
@@ -8071,7 +8012,6 @@ do -- Library
                     end
                     --
                     Keybinder.Count = Count
-                    Keybinder:Reposition()
                     Keybinder:Apply()
                 end
                 --
@@ -8084,19 +8024,18 @@ do -- Library
                     return Keybinder.Displayed
                 end
                 --
-                function Keybinder:SetPosition(Position)
-                    Root.Position = Position
-                    Keybinder:Reposition()
+                function Keybinder:Get()
+                    return {Root.Position.X.Offset, Root.Position.Y.Offset}
+                end
+                --
+                function Keybinder:Set(Value)
+                    if typeof(Value) ~= "table" then return end
+                    --
+                    Root.Position = UDim2.fromOffset(Value[1], Value[2])
                 end
                 --
                 function Keybinder:Destroy()
-                    for _, Object in Keybinder.Drawings do
-                        pcall(function()
-                            Object:Remove()
-                        end)
-                    end
-                    --
-                    Keybinder.Drawings = {}
+                    Root:Destroy()
                 end
             end
             --
@@ -8108,14 +8047,27 @@ do -- Library
                 end
             end)
             --
-            do -- Dragging
-                local Dragging, DragStart, StartPosition
+            do -- Dragging (kayak juju: pojok kiri atas list nempel di kursor)
+                local Dragging
+                --
+                local function MoveTo(Input)
+                    local Position
+                    --
+                    if Input.UserInputType == Enum.UserInputType.Touch then
+                        Position = Vector2.new(Input.Position.X, Input.Position.Y) + GuiService:GetGuiInset()
+                    else
+                        Position = UserInputService:GetMouseLocation()
+                    end
+                    --
+                    Root.Position = UDim2.fromOffset(Position.X, Position.Y)
+                end
                 --
                 Library:Connection(Header.InputBegan, function(Input)
+                    if Library.UI.Faded then return end
+                    --
                     if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                         Dragging = true
-                        DragStart = Input.Position
-                        StartPosition = Root.Position
+                        MoveTo(Input)
                     end
                 end)
                 --
@@ -8123,15 +8075,7 @@ do -- Library
                     if not Dragging then return end
                     --
                     if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                        local Delta = Input.Position - DragStart
-                        local ViewportSize = Camera.ViewportSize
-                        --
-                        Root.Position = UDim2.fromOffset(
-                            math.clamp(StartPosition.X.Offset + Delta.X, 0, math.max(ViewportSize.X - 180, 0)),
-                            math.clamp(StartPosition.Y.Offset + Delta.Y, 0, math.max(ViewportSize.Y - 25, 0))
-                        )
-                        --
-                        Keybinder:Reposition()
+                        MoveTo(Input)
                     end
                 end)
                 --
@@ -8142,10 +8086,250 @@ do -- Library
                 end)
             end
             --
-            Library.Keybinder = Keybinder
+            Library.Flags["keybind_position"] = Keybinder
+            Library.KeybinderObject = Keybinder
             Keybinder:Refresh()
             --
             return Keybinder
+        end
+        --
+        function Library:CreateIndicator()
+            local Indicator = {
+                CanUse = false,
+                Items = {},
+                Order = {},
+                Chosen = {}, -- kosong = tidak ada yang tampil
+                Displayed = false,
+                Color = Color3.fromRGB(226, 226, 226),
+            }
+            --
+            local Holder = Library:CreateObject("Frame", {
+                Position = UDim2.new(0, 5, 1 / 1.4, 0), -- posisi sama kayak juju
+                Size = UDim2.new(0, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.XY,
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Visible = false,
+                Parent = Library.UI.ScreenGUI
+            }, true)
+            --
+            Library:CreateObject("UIListLayout", {
+                Padding = UDim.new(0, 8),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = Holder
+            }, true)
+            --
+            local function Darken(Color)
+                local H, S, V = Color:ToHSV()
+                --
+                return Color3.fromHSV(H, S, V * 0.425)
+            end
+            --
+            -- Semua pemicu yang diisi harus aktif (AND). Tanpa pemicu = manual lewat Item:SetActive
+            local function Evaluate(Item)
+                if not (Item.Toggle or Item.Keybind or Item.Check) then
+                    return Item.Active
+                end
+                --
+                if Item.Toggle and not Item.Toggle:Get() then return false end
+                if Item.Keybind then
+                    -- keybind baru siap ~1 detik setelah dibuat, sebelum itu Active() bisa error
+                    local Success, Active = pcall(Item.Keybind.Active, Item.Keybind)
+                    if not (Success and Active) then return false end
+                end
+                --
+                if Item.Check then
+                    local Success, Result, Color = pcall(Item.Check)
+                    --
+                    if not Success then
+                        if not Item.Warned then
+                            Item.Warned = true
+                            warn("Indicator " .. Item.Name .. ": " .. tostring(Result))
+                        end
+                        --
+                        return false
+                    end
+                    --
+                    return Result and true or false, Color
+                end
+                --
+                return true
+            end
+            --
+            local function Update(Item)
+                local Picked = Indicator.Chosen[Item.Name] == true
+                local Active, Color = false, nil
+                --
+                if Indicator.CanUse and Picked then
+                    Active, Color = Evaluate(Item)
+                end
+                --
+                Item.Frame.Visible = Active and true or false
+                Color = Color or Item.Color or Indicator.Color
+                Item.Label.TextColor3 = Color
+                Item.Shadow.TextColor3 = Darken(Color)
+            end
+            --
+            local function UpdateAll()
+                local Count = 0
+                --
+                for _, Item in Indicator.Items do
+                    Update(Item)
+                    --
+                    if Item.Frame.Visible then
+                        Count += 1
+                    end
+                end
+                --
+                -- sama kayak Watermark/Keybinder: butuh SetVisible(true) DAN ada isinya
+                Indicator.Displayed = Indicator.CanUse and Count > 0
+                Holder.Visible = Indicator.Displayed
+            end
+            --
+            function Indicator:Add(Options)
+                Options = Library:Validate({
+                    Name = "Feature",
+                }, Options or {})
+                --
+                if Indicator.Items[Options.Name] then return Indicator.Items[Options.Name] end
+                --
+                local Item = {
+                    Name = Options.Name,
+                    Toggle = Options.Toggle,
+                    Keybind = Options.Keybind,
+                    Check = Options.Check,
+                    Color = Options.Color,
+                    Active = false,
+                }
+                --
+                table.insert(Indicator.Order, Item.Name)
+                --
+                Item.Frame = Library:CreateObject("Frame", {
+                    Size = UDim2.new(0, 0, 0, 33),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+                    BorderSizePixel = 0,
+                    LayoutOrder = #Indicator.Order,
+                    Visible = false,
+                    Parent = Holder
+                }, true)
+                --
+                Library:CreateObject("UIGradient", {
+                    Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(0.5, 0.61), -- diukur dari gambar gradient juju
+                        NumberSequenceKeypoint.new(1, 1)
+                    }),
+                    Parent = Item.Frame
+                }, true)
+                --
+                Item.Label = Library:CreateObject("TextLabel", {
+                    Size = UDim2.new(0, 0, 0, 33),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1,
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    Text = tostring(Options.Text or Options.Name),
+                    TextColor3 = Options.Color or Indicator.Color,
+                    TextSize = 30,
+                    ZIndex = 3,
+                    Parent = Item.Frame
+                }, true)
+                --
+                Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, 30),
+                    PaddingRight = UDim.new(0, 30),
+                    Parent = Item.Label
+                }, true)
+                --
+                -- bayangan teks: geser 1px, warnanya versi gelap dari teks utama
+                Item.Shadow = Library:CreateObject("TextLabel", {
+                    Position = UDim2.new(0, 1, 0, 1),
+                    Size = UDim2.new(0, 0, 0, 33),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1,
+                    FontFace = Item.Label.FontFace,
+                    Text = Item.Label.Text,
+                    TextColor3 = Darken(Options.Color or Indicator.Color),
+                    TextSize = 30,
+                    ZIndex = 2,
+                    Parent = Item.Frame
+                }, true)
+                --
+                Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, 30),
+                    PaddingRight = UDim.new(0, 30),
+                    Parent = Item.Shadow
+                }, true)
+                --
+                function Item:SetActive(State)
+                    Item.Active = State and true or false
+                    UpdateAll()
+                end
+                --
+                function Item:SetText(Value)
+                    Item.Label.Text = tostring(Value)
+                    Item.Shadow.Text = Item.Label.Text
+                end
+                --
+                function Item:SetColor(Color) -- nil = balik ke warna global
+                    Item.Color = Color
+                    UpdateAll()
+                end
+                --
+                Indicator.Items[Item.Name] = Item
+                --
+                UpdateAll()
+                --
+                return Item
+            end
+            --
+            -- Indicator:Selected({"A", "B"}) atau Indicator:Selected("A", "B")
+            function Indicator:Selected(...)
+                if select("#", ...) == 0 then -- tanpa argumen = balikin yang terpilih
+                    local Selected = {}
+                    --
+                    for _, Name in Indicator.Order do
+                        if Indicator.Chosen[Name] then
+                            table.insert(Selected, Name)
+                        end
+                    end
+                    --
+                    return Selected
+                end
+                --
+                local List = type((...)) == "table" and (...) or {...}
+                Indicator.Chosen = {}
+                --
+                for _, Name in List do
+                    Indicator.Chosen[Name] = true
+                end
+                --
+                UpdateAll()
+            end
+            --
+            function Indicator:SetColor(Color)
+                Indicator.Color = Color
+                UpdateAll()
+            end
+            --
+            function Indicator:SetVisible(State)
+                Indicator.CanUse = State and true or false
+                UpdateAll()
+            end
+            --
+            function Indicator:IsVisible()
+                return Indicator.Displayed
+            end
+            --
+            Library:Connection(RunService.Heartbeat, function()
+                if Indicator.CanUse then
+                    UpdateAll()
+                end
+            end)
+            --
+            Library.IndicatorObject = Indicator
+            --
+            return Indicator
         end
         --
         function Library:Notify(Options)
@@ -8313,24 +8497,33 @@ do -- Library
             return Notification
         end
         --
-        function Library:Init()
+        Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), function()
+            Viewport = Camera.ViewportSize
+            --
+            Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
+        end)
+        --
+        function Library.Watermark()
             Library.UI.Initialized = true
             --
-            local Watermark = Library:CreateWatermark()
-            local Keybinder = Library:CreateKeybinder()
-            --
-            Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), function()
-                Viewport = Camera.ViewportSize
-                --
-                Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
-            end)
-            --
-            return Watermark, Keybinder
+            return Library.WatermarkObject or Library:CreateWatermark()
+        end
+        --
+        function Library.Keybinder()
+            return Library.KeybinderObject or Library:CreateKeybinder()
+        end
+        --
+        function Library.Indicator()
+            return Library.IndicatorObject or Library:CreateIndicator()
+        end
+        --
+        function Library:Init()
+            return Library.Watermark(), Library.Keybinder()
         end
         --
         function Library:Unload()
-            if Library.Keybinder then
-                Library.Keybinder:Destroy()
+            if Library.KeybinderObject then
+                Library.KeybinderObject:Destroy()
             end
             --
             Camera.CameraSubject = Client.Character.Humanoid
