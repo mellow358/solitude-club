@@ -2301,26 +2301,23 @@ do -- Library
             end)
             --
             Library:Connection(Button_4.MouseButton1Click, function()
-                if Keybind.Connection then
-                    Keybind.Connection:Disconnect()
-                end
-                --
+                if Keybind.SelectingKeybind then return end
                 Keybind.SelectingKeybind = true
                 --
                 Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(255, 0, 0)})
                 --
-                Keybind.Connection = Library:Connection(UserInputService.InputBegan, function(Input)
-                    Keybind:Set(Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode or Input.UserInputType)
+                local Capture -- koneksi lokal, supaya listener selalu memutus dirinya sendiri
+                Capture = Library:Connection(UserInputService.InputBegan, function(Input)
+                    Capture:Disconnect()
+                    Keybind.Connection = nil
                     --
-                    if Keybind.Connection then
-                        Keybind.Connection:Disconnect()
-                        --
-                        task.delay(0.1, function()
-                            Keybind.Connection = nil
-                            Keybind.SelectingKeybind = false
-                        end)
-                    end
+                    task.delay(0.1, function()
+                        Keybind.SelectingKeybind = false
+                    end)
+                    -- diputus dulu, baru Set (callback boleh yield)
+                    Keybind:Set(Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode or Input.UserInputType)
                 end)
+                Keybind.Connection = Capture
             end)
             --
             Library:Connection(UserInputService.InputBegan, function(Input, Proccessed)
@@ -7761,7 +7758,7 @@ do -- Library
             --
             local Root = Library:CreateObject("Frame", {
                 Name = "Keybinder",
-                Position = UDim2.fromOffset(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2),
+                Position = UDim2.new(1, -185, 1 / 1.4, 0), -- kanan, setinggi indicator
                 Size = UDim2.new(0, 180, 0, 25),
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
@@ -8025,7 +8022,13 @@ do -- Library
                 end
                 --
                 function Keybinder:Get()
-                    return {Root.Position.X.Offset, Root.Position.Y.Offset}
+                    local Area = Root.Parent.AbsoluteSize
+                    local Position = Root.Position
+                    --
+                    return {
+                        math.round(Position.X.Scale * Area.X + Position.X.Offset),
+                        math.round(Position.Y.Scale * Area.Y + Position.Y.Offset),
+                    }
                 end
                 --
                 function Keybinder:Set(Value)
@@ -8047,41 +8050,30 @@ do -- Library
                 end
             end)
             --
-            do -- Dragging (kayak juju: pojok kiri atas list nempel di kursor)
-                local Dragging
-                --
-                local function MoveTo(Input)
-                    local Position
-                    --
-                    if Input.UserInputType == Enum.UserInputType.Touch then
-                        Position = Vector2.new(Input.Position.X, Input.Position.Y) + GuiService:GetGuiInset()
-                    else
-                        Position = UserInputService:GetMouseLocation()
-                    end
-                    --
-                    Root.Position = UDim2.fromOffset(Position.X, Position.Y)
-                end
+            do -- Dragging (bisa walau menu tertutup)
+                local Dragging, DragStart, StartPosition
                 --
                 Library:Connection(Header.InputBegan, function(Input)
-                    if Library.UI.Faded then return end
-                    --
                     if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = true
-                        MoveTo(Input)
+                        Dragging = Input
+                        DragStart = Input.Position
+                        StartPosition = Root.Position
                     end
                 end)
                 --
                 Library:Connection(UserInputService.InputChanged, function(Input)
                     if not Dragging then return end
                     --
-                    if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                        MoveTo(Input)
-                    end
+                    local IsMouse = Dragging.UserInputType == Enum.UserInputType.MouseButton1 and Input.UserInputType == Enum.UserInputType.MouseMovement
+                    if not (IsMouse or Input == Dragging) then return end
+                    --
+                    local Delta = Input.Position - DragStart
+                    Root.Position = UDim2.new(StartPosition.X.Scale, StartPosition.X.Offset + Delta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + Delta.Y)
                 end)
                 --
                 Library:Connection(UserInputService.InputEnded, function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = false
+                    if Dragging and (Input == Dragging or Input.UserInputType == Dragging.UserInputType) then
+                        Dragging = nil
                     end
                 end)
             end
